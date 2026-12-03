@@ -17,6 +17,9 @@ custom_dimension!(pub JobOrder typeof i32);
 
 custom_dimension!(pub JobValue typeof Float);
 
+// a few vehicles at most, so a list is searched faster than a map
+custom_dimension!(pub JobValueMultipliers typeof Vec<(String, Float)>);
+
 custom_dimension!(pub JobDueDate typeof Float);
 
 custom_dimension!(pub JobType typeof String);
