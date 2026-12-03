@@ -139,6 +139,7 @@ fn allow_out_of_hours_depot_travel_moves_shift_bounds_onto_first_and_last_jobs()
                     breaks: None,
                     reloads: None,
                     recharges: None,
+                    value_multiplier: None,
                 }],
                 limits: Some(VehicleLimits {
                     max_distance: None,
@@ -192,6 +193,7 @@ fn allow_out_of_hours_depot_travel_still_enforces_shift_start_latest() {
                     breaks: None,
                     reloads: None,
                     recharges: None,
+                    value_multiplier: None,
                 }],
                 limits: Some(VehicleLimits {
                     max_distance: None,
@@ -229,6 +231,7 @@ fn create_single_long_job_problem(allow_out_of_hours_depot_travel: bool) -> Prob
                     breaks: None,
                     reloads: None,
                     recharges: None,
+                    value_multiplier: None,
                 }],
                 limits: Some(VehicleLimits {
                     max_distance: None,
@@ -301,6 +304,7 @@ fn allow_out_of_hours_depot_travel_keeps_first_job_after_break_at_shift_start() 
                     }]),
                     reloads: None,
                     recharges: None,
+                    value_multiplier: None,
                 }],
                 limits: Some(VehicleLimits {
                     max_distance: None,

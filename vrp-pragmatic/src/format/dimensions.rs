@@ -9,6 +9,8 @@ custom_dimension!(pub VehicleType typeof String);
 
 custom_dimension!(pub ShiftIndex typeof usize);
 
+custom_dimension!(pub ShiftValueMultiplier typeof Float);
+
 custom_dimension!(pub TourSize typeof usize);
 
 custom_dimension!(pub PlaceTags typeof Vec<(usize, String)>);

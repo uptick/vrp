@@ -323,6 +323,32 @@ fn check_e1310_vehicle_break_ids_are_unique(ctx: &ValidationContext) -> Result<(
     }
 }
 
+/// Checks that shift value multipliers are not negative: a negative one would reward leaving a job
+/// unassigned.
+fn check_e1311_shift_value_multipliers(ctx: &ValidationContext) -> Result<(), FormatError> {
+    let type_ids = ctx
+        .vehicles()
+        .filter(|vehicle| {
+            vehicle
+                .shifts
+                .iter()
+                .filter_map(|shift| shift.value_multiplier)
+                .any(|value_multiplier| !value_multiplier.is_finite() || value_multiplier < 0.)
+        })
+        .map(|vehicle| vehicle.type_id.clone())
+        .collect::<Vec<_>>();
+
+    if type_ids.is_empty() {
+        Ok(())
+    } else {
+        Err(FormatError::new(
+            "E1311".to_string(),
+            "invalid shift value multiplier".to_string(),
+            format!("set 'valueMultiplier' to zero or more in shifts of vehicle types: '{}'", type_ids.join(", ")),
+        ))
+    }
+}
+
 type CheckShiftFn = Box<dyn Fn(&VehicleType, &VehicleShift, Option<TimeWindow>) -> bool>;
 
 fn get_invalid_type_ids(ctx: &ValidationContext, check_shift_fn: CheckShiftFn) -> Vec<String> {
@@ -369,6 +395,7 @@ pub fn validate_vehicles(ctx: &ValidationContext) -> Result<(), MultiFormatError
         check_e1308_vehicle_reload_resources(ctx),
         check_e1309_fleet_has_vehicle_types(ctx),
         check_e1310_vehicle_break_ids_are_unique(ctx),
+        check_e1311_shift_value_multipliers(ctx),
     ])
     .map_err(From::from)
 }

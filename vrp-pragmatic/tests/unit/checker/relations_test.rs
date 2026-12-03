@@ -100,6 +100,7 @@ mod single {
                             ..create_default_reload()
                         }]),
                         recharges: None,
+                        value_multiplier: None,
                     }],
                     capacity: vec![5],
                     skills: None,

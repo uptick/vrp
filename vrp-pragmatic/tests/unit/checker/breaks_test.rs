@@ -87,6 +87,7 @@ fn can_check_breaks_impl(
                     }]),
                     reloads: None,
                     recharges: None,
+                    value_multiplier: None,
                 }],
                 capacity: vec![5],
                 ..create_default_vehicle_type()
