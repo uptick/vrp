@@ -1,5 +1,6 @@
 use crate::format::problem::Objective::*;
 use crate::format::problem::*;
+use crate::format_time;
 use crate::helpers::*;
 
 fn with_multiplier(job: Job, vehicle_id: &str, multiplier: f64) -> Job {
@@ -99,4 +100,69 @@ parameterized_test! {can_trade_value_multiplier_against_travel, (travel_penalty,
 can_trade_value_multiplier_against_travel! {
     case_01_multiplier_outweighs_travel: (0.1, "far_1"),
     case_02_travel_outweighs_multiplier: (0.5, "near_1"),
+}
+
+fn create_shift(start: f64, end: f64, value_multiplier: Option<f64>) -> VehicleShift {
+    VehicleShift {
+        start: ShiftStart { earliest: format_time(start), latest: None, location: (0., 0.).to_loc() },
+        end: Some(ShiftEnd { earliest: None, latest: format_time(end), location: (0., 0.).to_loc() }),
+        value_multiplier,
+        ..create_default_vehicle_shift()
+    }
+}
+
+fn create_problem_with_vehicles(job: Job, vehicles: Vec<VehicleType>) -> Problem {
+    Problem {
+        plan: Plan { jobs: vec![job], ..create_empty_plan() },
+        fleet: Fleet { vehicles, ..create_default_fleet() },
+        objectives: Some(vec![MinimizeUnassigned { breaks: None }, MaximizeValue { breaks: None }, MinimizeCost]),
+    }
+}
+
+#[test]
+fn can_read_shift_value_multiplier() {
+    let json =
+        r#"{"start":{"earliest":"1970-01-01T00:00:00Z","location":{"lat":0.0,"lng":0.0}},"valueMultiplier":0.9}"#;
+
+    let shift: VehicleShift = serde_json::from_str(json).expect("cannot deserialize shift");
+
+    assert_eq!(shift.value_multiplier, Some(0.9));
+    assert!(serde_json::to_string(&shift).expect("cannot serialize shift").contains(r#""valueMultiplier":0.9"#));
+}
+
+parameterized_test! {can_prefer_shift_with_value_multiplier, (value_multipliers, expected), {
+    // the job fits either shift of the only vehicle, and costs the same in both
+    let (first, second) = value_multipliers;
+    let vehicle = VehicleType {
+        shifts: vec![create_shift(0., 100., first), create_shift(200., 300., second)],
+        ..create_default_vehicle_type()
+    };
+    let problem = create_problem_with_vehicles(create_delivery_job_with_value("job1", (1., 0.), 10.), vec![vehicle]);
+    let matrix = create_matrix_from_problem(&problem);
+
+    let solution = solve_with_metaheuristic(problem, Some(vec![matrix]));
+
+    assert_eq!(solution.tours.iter().map(|tour| tour.shift_index).collect::<Vec<_>>(), vec![expected]);
+}}
+
+can_prefer_shift_with_value_multiplier! {
+    case_01_earlier_shift: ((None, Some(0.5)), 0),
+    case_02_later_shift: ((Some(0.5), None), 1),
+}
+
+parameterized_test! {can_trade_shift_value_multiplier_against_vehicle_preference, (later_shift, expected), {
+    // the job is worth 10 with `other_1` in the earlier shift, and 12 times the multiplier of the
+    // later shift with `preferred_1`, which only works then
+    let job = with_multiplier(create_delivery_job_with_value("job1", (1., 0.), 10.), "preferred_1", 1.2);
+    let vehicles = vec![
+        VehicleType { shifts: vec![create_shift(0., 100., None)], ..create_default_vehicle("other") },
+        VehicleType { shifts: vec![create_shift(200., 300., Some(later_shift))], ..create_default_vehicle("preferred") },
+    ];
+
+    assert_eq!(solve_for_vehicle_ids(create_problem_with_vehicles(job, vehicles)), vec![expected]);
+}}
+
+can_trade_shift_value_multiplier_against_vehicle_preference! {
+    case_01_preference_outweighs_later_shift: (0.9, "preferred_1"),
+    case_02_later_shift_outweighs_preference: (0.8, "other_1"),
 }

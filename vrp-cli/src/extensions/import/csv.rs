@@ -127,6 +127,7 @@ mod actual {
                         breaks: None,
                         reloads: None,
                         recharges: None,
+                        value_multiplier: None,
                     }],
                     capacity: vec![vehicle.capacity],
                     skills: None,

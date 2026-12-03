@@ -187,6 +187,10 @@ pub(super) fn read_fleet(
                     dimens.set_tour_size(tour_size);
                 }
 
+                if let Some(value_multiplier) = shift.value_multiplier {
+                    dimens.set_shift_value_multiplier(value_multiplier);
+                }
+
                 if allow_out_of_hours_depot_travel {
                     dimens.set_first_job_arrival_floor(shift_start_earliest);
                     if let Some(latest) = shift_start_latest {

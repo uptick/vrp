@@ -45,6 +45,7 @@ pub fn create_test_vehicle_type() -> VehicleType {
             breaks: None,
             reloads: None,
             recharges: None,
+            value_multiplier: None,
         }],
         capacity: vec![10],
         skills: None,
