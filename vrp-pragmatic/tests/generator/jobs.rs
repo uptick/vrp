@@ -71,6 +71,7 @@ prop_compose! {
        Job {
             id: Uuid::new_v4().to_string(),
             due: None,
+            value_multipliers: None,
             pickups: Some(vec![
              JobTask { places: vec![
                     JobPlace {
@@ -132,6 +133,7 @@ prop_compose! {
         Job {
             id: Uuid::new_v4().to_string(),
             due: None,
+            value_multipliers: None,
             pickups,
             deliveries,
             replacements,
