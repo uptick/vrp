@@ -2,7 +2,7 @@ use super::*;
 use crate::format::problem::Objective::*;
 
 parameterized_test! {can_solve_clustered_jobs_with_travel_penalised_objectives, objectives, {
-    can_solve_clustered_jobs_with_travel_penalised_objectives_impl(objectives);
+    can_solve_clustered_jobs_with_travel_penalised_objectives_impl(objectives, None);
 }}
 
 can_solve_clustered_jobs_with_travel_penalised_objectives! {
@@ -19,7 +19,26 @@ can_solve_clustered_jobs_with_travel_penalised_objectives! {
     ],
 }
 
-fn can_solve_clustered_jobs_with_travel_penalised_objectives_impl(objectives: Vec<Objective>) {
+parameterized_test! {can_solve_clustered_jobs_with_value_multipliers, objectives, {
+    // a value which depends on the vehicle must not stop jobs from being merged into a cluster
+    let value_multipliers = vec![JobValueMultiplier { vehicle_ids: vec!["my_vehicle_1".to_string()], multiplier: 1.2 }];
+
+    can_solve_clustered_jobs_with_travel_penalised_objectives_impl(objectives, Some(value_multipliers));
+}}
+
+can_solve_clustered_jobs_with_value_multipliers! {
+    case_01_value: vec![MinimizeUnassigned { breaks: None }, MaximizeValue { breaks: None }, MinimizeCost],
+    case_02_net_value: vec![
+        MinimizeUnassigned { breaks: None },
+        MaximizeNetValue { travel_penalty: 0.25 },
+        MinimizeCost,
+    ],
+}
+
+fn can_solve_clustered_jobs_with_travel_penalised_objectives_impl(
+    objectives: Vec<Objective>,
+    value_multipliers: Option<Vec<JobValueMultiplier>>,
+) {
     let mut problem = create_test_problem(
         &[(1., "delivery"), (2., "delivery"), (3., "delivery"), (10., "delivery")],
         10,
@@ -37,7 +56,10 @@ fn can_solve_clustered_jobs_with_travel_penalised_objectives_impl(objectives: Ve
             filtering: None,
         },
     );
-    problem.plan.jobs.iter_mut().for_each(|job| job.value = Some(1.));
+    problem.plan.jobs.iter_mut().for_each(|job| {
+        job.value = Some(1.);
+        job.value_multipliers = value_multipliers.clone();
+    });
     problem.objectives = Some(objectives);
     let matrix = create_matrix_from_problem(&problem);
 

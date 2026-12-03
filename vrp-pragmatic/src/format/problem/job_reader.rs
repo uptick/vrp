@@ -421,6 +421,15 @@ fn fill_dimens(job: &ApiJob, dimens: &mut Dimensions) {
         dimens.set_job_value(value);
     }
 
+    if let Some(multipliers) = job.value_multipliers.as_ref() {
+        dimens.set_job_value_multipliers(
+            multipliers
+                .iter()
+                .flat_map(|entry| entry.vehicle_ids.iter().map(|vehicle_id| (vehicle_id.clone(), entry.multiplier)))
+                .collect(),
+        );
+    }
+
     if let Some(due) = job.due.as_ref() {
         dimens.set_job_due_date(parse_time(due));
     }

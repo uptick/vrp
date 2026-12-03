@@ -4,7 +4,8 @@
 //!
 //! * for net utilization, the service time of productive jobs, so the penalty is seconds of
 //!   service per second of travel;
-//! * for net value, the value of the served jobs, so the penalty is value per second of travel.
+//! * for net value, the value of the served jobs, so the penalty is value per second of travel. A
+//!   job's value may depend on the actor which serves it.
 //!
 //! The score is not divided by shift length: a ratio over the shifts in use improves by leaving a
 //! quiet shift empty, rather than by doing more work.
@@ -29,6 +30,7 @@ mod utilization_test;
 
 use super::*;
 use crate::construction::clustering::vicinity::ClusterInfoDimension;
+use crate::models::problem::Actor;
 use crate::models::solution::{Activity, Route};
 
 /// Specifies a function which tells whether time spent serving a job counts as productive: true for
@@ -51,7 +53,8 @@ pub fn create_maximize_utilization_feature(
 }
 
 /// Creates a feature which maximizes net value: the value of the served jobs, as `job_value_fn`
-/// reads it, less `travel_penalty` times the travel time of each tour in use.
+/// reads it for the actor serving them, less `travel_penalty` times the travel time of each tour in
+/// use.
 ///
 /// `cluster_parking` is the time spent parking at a cluster of jobs, which counts as travel; zero
 /// when jobs are not clustered.
@@ -59,7 +62,7 @@ pub fn create_maximize_net_value_feature(
     name: &str,
     travel_penalty: Float,
     transport: Arc<dyn TransportCost>,
-    job_value_fn: SimpleValueFn,
+    job_value_fn: ActorValueFn,
     cluster_parking: Duration,
 ) -> GenericResult<Feature> {
     create_feature(name, travel_penalty, transport, Gain::JobValue(job_value_fn), cluster_parking)
@@ -82,8 +85,9 @@ fn create_feature(
 enum Gain {
     /// The service time of productive activities. Depends on the place an activity is served at.
     ServiceTime(ProductiveJobFn),
-    /// The value of the jobs served. Counted once per job, however many activities it has.
-    JobValue(SimpleValueFn),
+    /// The value of the jobs served, for the actor serving them. Counted once per job, however many
+    /// activities it has.
+    JobValue(ActorValueFn),
 }
 
 struct TravelPenalisedObjective {
@@ -126,9 +130,9 @@ impl TravelPenalisedObjective {
         self.split_time_at(activity).1
     }
 
-    fn job_value(&self, job: &Job) -> Float {
+    fn job_value(&self, actor: &Actor, job: &Job) -> Float {
         match &self.gain {
-            Gain::JobValue(job_value_fn) => job_value_fn(job),
+            Gain::JobValue(job_value_fn) => job_value_fn(actor, job),
             Gain::ServiceTime(_) => Float::default(),
         }
     }
@@ -157,7 +161,9 @@ impl FeatureObjective for TravelPenalisedObjective {
                     .sum::<Duration>();
                 let gain = match &self.gain {
                     Gain::ServiceTime(_) => activities.map(|activity| self.service_time(activity)).sum::<Float>(),
-                    Gain::JobValue(_) => route.tour.jobs().map(|job| self.job_value(job)).sum::<Float>(),
+                    Gain::JobValue(_) => {
+                        route.tour.jobs().map(|job| self.job_value(route.actor.as_ref(), job)).sum::<Float>()
+                    }
                 };
 
                 self.score(gain, travel)
@@ -167,8 +173,11 @@ impl FeatureObjective for TravelPenalisedObjective {
 
     fn estimate(&self, move_ctx: &MoveContext<'_>) -> Cost {
         match move_ctx {
-            // a job's value does not depend on where it goes, so it is scored once per job
-            MoveContext::Route { job, .. } => self.score(self.job_value(job), Duration::default()),
+            // a job's value depends on the tour it goes to, not on its place there, so it is scored
+            // once per job
+            MoveContext::Route { route_ctx, job, .. } => {
+                self.score(self.job_value(route_ctx.route().actor.as_ref(), job), Duration::default())
+            }
             // the detour, and the service time, depend on the place chosen for the activity
             MoveContext::Activity { route_ctx, activity_ctx, .. } => {
                 let route = route_ctx.route();
