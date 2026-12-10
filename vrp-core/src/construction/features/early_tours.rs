@@ -22,8 +22,10 @@
 //! rewards assignment (the same caveat as `depot_proximity` in soft mode). `minimize_unassigned`
 //! guards outright. A `total_value` tier guards only the jobs that carry a value, since it sums
 //! value over assigned jobs - one with no value of its own is invisible to it, and this objective
-//! will happily leave it unassigned. The pragmatic format rejects a goal with neither ranked above
-//! (E1608); it does not check which jobs carry a value, so the `total_value` gap stays open.
+//! will happily leave it unassigned. The `utilization` objectives guard the same way: the jobs they
+//! gain from, which for net utilization is any job with service time. The pragmatic format rejects
+//! a goal with none of these ranked above (E1608); it does not check which jobs carry a value, so
+//! the `total_value` gap stays open.
 //!
 //! Neither this nor `fleet_usage` (minimize tours) can veto the other during insertion - both
 //! charge only when a shift is *opened* - but their relative order still decides the outcome

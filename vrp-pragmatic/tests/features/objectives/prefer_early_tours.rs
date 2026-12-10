@@ -100,6 +100,15 @@ fn can_prefer_earliest_shift_in_weighted_sum() {
     assert_eq!(solve(Some(objectives), false), "early_1");
 }
 
+#[test]
+fn can_prefer_earliest_shift_guarded_by_utilization() {
+    // with no travel penalty either shift gains the job's service time alike, so utilization keeps
+    // the job assigned and leaves the choice of shift to this objective
+    let objectives = vec![MaximizeUtilization { travel_penalty: 0. }, PreferEarlyTours, MinimizeCost];
+
+    assert_eq!(solve(Some(objectives), false), "early_1");
+}
+
 fn objectives() -> Option<Vec<Objective>> {
     Some(vec![MinimizeUnassigned { breaks: None }, MinimizeTours, PreferEarlyTours, MinimizeCost])
 }

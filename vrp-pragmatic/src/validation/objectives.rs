@@ -171,22 +171,14 @@ fn check_e1607_jobs_with_value_but_no_objective(
 /// Checks that an objective forcing assignment is ranked above `prefer-early-tours`.
 ///
 /// `prefer-early-tours` scores assigned jobs only, so with nothing above it to reward assignment
-/// the cheapest solution is the empty one. `minimize-unassigned` guards that outright;
-/// `maximize-value` guards every job that carries a value, which is why both are accepted here.
+/// the cheapest solution is the empty one. See [`forces_assignment`] for what counts as a guard.
 /// The guard has to be *ranked higher*: objectives resolve layer by layer and the first layer that
 /// differs decides, so a guard below this objective never gets consulted.
 fn check_e1608_unguarded_prefer_early_tours(objectives: &[&Objective]) -> Result<(), FormatError> {
-    let tier_of = |predicate: fn(&Objective) -> bool| {
-        objectives.iter().position(|objective| match objective {
-            MultiObjective { objectives, .. } => objectives.iter().any(predicate),
-            objective => predicate(objective),
-        })
-    };
-
-    let Some(early_tours_tier) = tier_of(|objective| matches!(objective, PreferEarlyTours)) else {
+    let Some(early_tours_tier) = get_tier(objectives, |objective| matches!(objective, PreferEarlyTours)) else {
         return Ok(());
     };
-    let guard_tier = tier_of(|objective| matches!(objective, MinimizeUnassigned { .. } | MaximizeValue { .. }));
+    let guard_tier = get_tier(objectives, forces_assignment);
 
     if guard_tier.is_some_and(|guard_tier| guard_tier < early_tours_tier) {
         Ok(())
@@ -194,9 +186,10 @@ fn check_e1608_unguarded_prefer_early_tours(objectives: &[&Objective]) -> Result
         Err(FormatError::new(
             "E1608".to_string(),
             "missing an objective which forces assignment above 'prefer-early-tours'".to_string(),
-            "add 'minimize-unassigned' or 'maximize-value' before 'prefer-early-tours': on its own it \
-             scores assigned jobs only, so assigning nothing wins"
-                .to_string(),
+            format!(
+                "add {ASSIGNMENT_GUARDS} before 'prefer-early-tours': on its own it scores assigned jobs only, so \
+                 assigning nothing wins"
+            ),
         ))
     }
 }
@@ -205,21 +198,15 @@ fn check_e1608_unguarded_prefer_early_tours(objectives: &[&Objective]) -> Result
 ///
 /// They score a dropped job as served when the plan ends, so dropping due work never helps them,
 /// but dropping work which is not yet due costs them little or nothing: ranked above every guard,
-/// they would drop it to serve due work sooner.
+/// they would drop it to serve due work sooner. See [`forces_assignment`] for what counts as a
+/// guard.
 fn check_e1609_unguarded_due_date_objectives(objectives: &[&Objective]) -> Result<(), FormatError> {
-    let tier_of = |predicate: fn(&Objective) -> bool| {
-        objectives.iter().position(|objective| match objective {
-            MultiObjective { objectives, .. } => objectives.iter().any(predicate),
-            objective => predicate(objective),
-        })
-    };
-
-    let Some(due_date_tier) =
-        tier_of(|objective| matches!(objective, MinimizeLateJobs | MinimizeTardiness | MinimizeDueWindowUse))
-    else {
+    let Some(due_date_tier) = get_tier(objectives, |objective| {
+        matches!(objective, MinimizeLateJobs | MinimizeTardiness | MinimizeDueWindowUse)
+    }) else {
         return Ok(());
     };
-    let guard_tier = tier_of(|objective| matches!(objective, MinimizeUnassigned { .. } | MaximizeValue { .. }));
+    let guard_tier = get_tier(objectives, forces_assignment);
 
     if guard_tier.is_some_and(|guard_tier| guard_tier < due_date_tier) {
         Ok(())
@@ -227,10 +214,10 @@ fn check_e1609_unguarded_due_date_objectives(objectives: &[&Objective]) -> Resul
         Err(FormatError::new(
             "E1609".to_string(),
             "missing an objective which forces assignment above due-date objectives".to_string(),
-            "add 'minimize-unassigned' or 'maximize-value' before 'minimize-late-jobs', 'minimize-tardiness' \
-             and 'minimize-due-window-use': otherwise they drop jobs which are not yet due to serve due ones \
-             sooner"
-                .to_string(),
+            format!(
+                "add {ASSIGNMENT_GUARDS} before 'minimize-late-jobs', 'minimize-tardiness' and \
+                 'minimize-due-window-use': otherwise they drop jobs which are not yet due to serve due ones sooner"
+            ),
         ))
     }
 }
@@ -256,6 +243,40 @@ fn check_e1610_negative_travel_penalty(objectives: &[&Objective]) -> Result<(), 
         )),
         None => Ok(()),
     }
+}
+
+/// The objectives [`forces_assignment`] accepts, as the errors name them. The capped
+/// `minimize-depot-travel-time` is left out: it is a guard, but not one to reach for as a fix.
+const ASSIGNMENT_GUARDS: &str =
+    "'minimize-unassigned', 'maximize-value', 'maximize-net-value' or 'maximize-utilization'";
+
+/// Tells whether an objective is better off with jobs assigned, so that ranked above an objective
+/// which is cheapest with nothing assigned, it stops the empty solution from winning.
+///
+/// `minimize-unassigned` guards every job outright. The others guard the jobs they gain from:
+///
+/// * `maximize-value` and `maximize-net-value`, the jobs which carry a value;
+/// * `maximize-utilization`, the jobs with service time;
+/// * `minimize-depot-travel-time` with a `cap`, the jobs within the cap of a depot. Without one it
+///   scores assigned jobs only and needs a guard itself.
+///
+/// The travel-penalised ones leave out a job which is not worth its travel. That is their own
+/// decision, made before any objective ranked below them is consulted, so they still guard it.
+fn forces_assignment(objective: &Objective) -> bool {
+    match objective {
+        MinimizeUnassigned { .. } | MaximizeValue { .. } | MaximizeNetValue { .. } | MaximizeUtilization { .. } => true,
+        MinimizeDepotTravelTime { cap } => cap.is_some_and(|cap| cap > 0.),
+        _ => false,
+    }
+}
+
+/// Returns the rank of the first tier with an objective matching the predicate, on its own or
+/// within a multi objective.
+fn get_tier(objectives: &[&Objective], predicate: fn(&Objective) -> bool) -> Option<usize> {
+    objectives.iter().position(|objective| match objective {
+        MultiObjective { objectives, .. } => objectives.iter().any(predicate),
+        objective => predicate(objective),
+    })
 }
 
 /// Checks whether an objective which reads job values is specified, on its own or within a multi

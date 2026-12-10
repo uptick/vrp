@@ -270,6 +270,29 @@ can_detect_unguarded_prefer_early_tours! {
         ],
         None),
     case07_objective_absent: (vec![MinimizeTours, MinimizeDuration], None),
+    case08_guarded_by_net_value: (
+        vec![MaximizeNetValue { travel_penalty: 0.1 }, PreferEarlyTours, MinimizeDuration], None),
+    case09_guarded_by_utilization: (
+        vec![MaximizeUtilization { travel_penalty: 0.25 }, PreferEarlyTours, MinimizeDuration], None),
+    case10_guarded_by_utilization_in_higher_tier: (
+        vec![
+            MultiObjective {
+                strategy: MultiStrategy::WeightedSum { weights: vec![1., 1.] },
+                objectives: vec![MaximizeUtilization { travel_penalty: 0.25 }, MinimizeTours],
+            },
+            PreferEarlyTours,
+            MinimizeDuration,
+        ],
+        None),
+    case11_utilization_below_is_not_a_guard: (
+        vec![PreferEarlyTours, MaximizeUtilization { travel_penalty: 0.25 }, MinimizeDuration],
+        Some("E1608".to_string())),
+    case12_guarded_by_capped_depot_travel: (
+        vec![MinimizeDepotTravelTime { cap: Some(600.) }, PreferEarlyTours, MinimizeDuration], None),
+    // without a cap it scores assigned jobs only, so it rewards assigning nothing as well
+    case13_uncapped_depot_travel_is_not_a_guard: (
+        vec![MinimizeDepotTravelTime { cap: None }, PreferEarlyTours, MinimizeDuration],
+        Some("E1608".to_string())),
 }
 
 fn can_detect_unguarded_prefer_early_tours_impl(objectives: Vec<Objective>, expected: Option<String>) {
@@ -311,6 +334,16 @@ can_detect_unguarded_due_date_objectives! {
         ],
         true),
     case07_objectives_absent: (vec![MinimizeUnassigned { breaks: None }, MinimizeCost], false),
+    case08_guarded_by_net_value: (
+        vec![MaximizeNetValue { travel_penalty: 0.1 }, MinimizeLateJobs, MinimizeCost], false),
+    case09_guarded_by_utilization: (
+        vec![MaximizeUtilization { travel_penalty: 0.25 }, MinimizeTardiness, MinimizeCost], false),
+    case10_utilization_below_is_not_a_guard: (
+        vec![MinimizeLateJobs, MaximizeUtilization { travel_penalty: 0.25 }, MinimizeCost], true),
+    case11_guarded_by_capped_depot_travel: (
+        vec![MinimizeDepotTravelTime { cap: Some(600.) }, MinimizeDueWindowUse, MinimizeCost], false),
+    case12_uncapped_depot_travel_is_not_a_guard: (
+        vec![MinimizeDepotTravelTime { cap: None }, MinimizeDueWindowUse, MinimizeCost], true),
 }
 
 parameterized_test! {can_detect_negative_travel_penalty, (objectives, expected), {
