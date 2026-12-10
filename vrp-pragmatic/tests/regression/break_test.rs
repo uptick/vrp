@@ -139,6 +139,7 @@ fn can_handle_properly_invalid_break_removal() {
                         }]),
                         reloads: None,
                         recharges: None,
+                        value_multiplier: None,
                     }],
                     capacity: vec![5],
                     skills: None,

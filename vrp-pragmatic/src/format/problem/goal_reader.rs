@@ -251,16 +251,17 @@ fn get_objective_feature_layer(
 }
 
 /// Returns what a job is worth when the actor serves it: its value times the multiplier it has for
-/// the actor's vehicle, if any. A cluster keeps only its first job's dimensions, so it is worth the
-/// sum over the jobs in it.
+/// the actor's vehicle, if any, and the multiplier of the actor's shift, if any. A cluster keeps
+/// only its first job's dimensions, so it is worth the sum over the jobs in it.
 fn get_job_value(actor: &Actor, job: &CoreJob) -> Float {
     let value =
         |job: &CoreJob| job.dimens().get_job_value().map_or(0., |value| value * get_job_value_multiplier(actor, job));
-
-    match job.dimens().get_cluster_info() {
+    let value = match job.dimens().get_cluster_info() {
         Some(clustered) => clustered.iter().map(|info| value(&info.job)).sum(),
         None => value(job),
-    }
+    };
+
+    value * actor.vehicle.dimens.get_shift_value_multiplier().copied().unwrap_or(1.)
 }
 
 fn get_job_value_multiplier(actor: &Actor, job: &CoreJob) -> Float {

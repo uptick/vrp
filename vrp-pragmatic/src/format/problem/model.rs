@@ -320,6 +320,7 @@ pub struct ShiftEnd {
 /// Specifies vehicle shift.
 #[derive(Clone, Deserialize, Debug, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
 pub struct VehicleShift {
     /// Vehicle shift start.
     pub start: ShiftStart,
@@ -340,6 +341,12 @@ pub struct VehicleShift {
     /// Vehicle recharge stations information.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recharges: Option<VehicleRecharges>,
+
+    /// What a job's value is multiplied by when it is served in this shift, such as less for each
+    /// later shift, to prefer serving jobs earlier. Must not be negative. Read by the
+    /// `maximize-value` and `maximize-net-value` objectives.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_multiplier: Option<Float>,
 }
 
 /// Specifies a place where vehicle can load or unload cargo.

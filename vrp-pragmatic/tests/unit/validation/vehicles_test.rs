@@ -240,3 +240,29 @@ fn can_detect_duplicated_break_ids_impl(break_ids: Vec<Option<&str>>, expected: 
 
     assert_eq!(result.err().map(|err| err.code), expected);
 }
+
+parameterized_test! {can_detect_invalid_shift_value_multiplier, (value_multiplier, expected), {
+    let problem = Problem {
+        fleet: Fleet {
+            vehicles: vec![VehicleType {
+                shifts: vec![VehicleShift { value_multiplier, ..create_default_vehicle_shift() }],
+                ..create_default_vehicle_type()
+            }],
+            ..create_default_fleet()
+        },
+        ..create_empty_problem()
+    };
+
+    let result =
+        check_e1311_shift_value_multipliers(&ValidationContext::new(&problem, None, &CoordIndex::new(&problem)));
+
+    assert_eq!(result.err().map(|err| err.code), expected);
+}}
+
+can_detect_invalid_shift_value_multiplier! {
+    case01_absent: (None, None),
+    case02_valid: (Some(0.9), None),
+    case03_zero: (Some(0.), None),
+    case04_negative: (Some(-0.1), Some("E1311".to_string())),
+    case05_not_finite: (Some(f64::INFINITY), Some("E1311".to_string())),
+}

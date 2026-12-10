@@ -110,6 +110,7 @@ prop_compose! {
           breaks,
           reloads,
           recharges,
+          value_multiplier: None,
         }
     }
 }

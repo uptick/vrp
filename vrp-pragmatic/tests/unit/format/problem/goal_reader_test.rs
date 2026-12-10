@@ -32,14 +32,22 @@ fn create_cluster(own_value: Option<Float>, members: Vec<CoreJob>) -> CoreJob {
     CoreJob::Single(Arc::new(Single { places: vec![], dimens }))
 }
 
-parameterized_test! {can_get_job_value, (job, expected), {
-    let actor = Actor {
-        vehicle: Arc::new(test_vehicle("v1")),
+/// An actor of the vehicle `v1`.
+fn create_actor(shift_value_multiplier: Option<Float>) -> Actor {
+    let mut vehicle = test_vehicle("v1");
+    if let Some(shift_value_multiplier) = shift_value_multiplier {
+        vehicle.dimens.set_shift_value_multiplier(shift_value_multiplier);
+    }
+
+    Actor {
+        vehicle: Arc::new(vehicle),
         driver: Arc::new(test_driver()),
         detail: ActorDetail { start: None, end: None, time: TimeWindow::max() },
-    };
+    }
+}
 
-    assert_eq!(get_job_value(&actor, &job), expected);
+parameterized_test! {can_get_job_value, (job, expected), {
+    assert_eq!(get_job_value(&create_actor(None), &job), expected);
 }}
 
 can_get_job_value! {
@@ -55,4 +63,14 @@ can_get_job_value! {
     case07_cluster_with_multipliers: (
         create_cluster(Some(10.), vec![create_job(Some(10.), &[("v1", 1.2)]), create_job(Some(5.), &[("v2", 2.)])]),
         17.),
+}
+
+parameterized_test! {can_apply_shift_value_multiplier, (job, expected), {
+    assert_eq!(get_job_value(&create_actor(Some(0.5)), &job), expected);
+}}
+
+can_apply_shift_value_multiplier! {
+    case01_job: (create_job(Some(10.), &[]), 5.),
+    case02_on_top_of_job_multiplier: (create_job(Some(10.), &[("v1", 1.2)]), 6.),
+    case03_cluster: (create_cluster(Some(10.), vec![create_job(Some(10.), &[]), create_job(Some(5.), &[])]), 7.5),
 }
