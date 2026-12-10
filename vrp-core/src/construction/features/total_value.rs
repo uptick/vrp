@@ -44,6 +44,22 @@ pub fn create_maximize_total_job_value_feature(
         .build()
 }
 
+/// Maximizes a total value of served jobs, where a job's value depends on the actor serving it.
+///
+/// Objective only: merging jobs is left to the other features and the merged job is not changed, so
+/// `job_value_fn` has to work out a merged job's value from the jobs merged into it.
+pub fn create_maximize_total_actor_job_value_feature(
+    name: &str,
+    job_value_fn: ActorValueFn,
+) -> Result<Feature, GenericError> {
+    FeatureBuilder::default()
+        .with_name(name)
+        .with_objective(MaximizeTotalValueObjective {
+            estimate_value_fn: Arc::new(move |route_ctx, job| -(job_value_fn)(route_ctx.route().actor.as_ref(), job)),
+        })
+        .build()
+}
+
 struct MaximizeTotalValueObjective {
     estimate_value_fn: EstimateValueFn,
 }
