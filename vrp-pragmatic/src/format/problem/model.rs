@@ -87,12 +87,26 @@ pub struct JobTask {
     pub order: Option<i32>,
 }
 
+/// Specifies how much more, or less, a job is worth when one of the vehicles serves it.
+#[derive(Clone, Deserialize, Debug, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct JobValueMultiplier {
+    /// Ids of the vehicles the multiplier applies to.
+    pub vehicle_ids: Vec<String>,
+
+    /// What the job's value is multiplied by: more than one prefers these vehicles, less than one
+    /// avoids them. Must not be negative.
+    pub multiplier: Float,
+}
+
 /// A customer job model. Actual tasks of the job specified by list of pickups and deliveries
 /// which follows these rules:
 /// * all of them should be completed or none of them.
 /// * all pickups must be completed before any of deliveries.
 #[derive(Clone, Deserialize, Debug, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
 pub struct Job {
     /// A job id.
     pub id: String,
@@ -120,6 +134,12 @@ pub struct Job {
     /// Job value, bigger value - more chances for assignment.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<Float>,
+
+    /// Multipliers of the job's value which depend on the vehicle serving it, as a soft preference
+    /// for some vehicles over others. A vehicle which is not listed leaves the value as it is. Read
+    /// by the `maximize-value` and `maximize-net-value` objectives.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_multipliers: Option<Vec<JobValueMultiplier>>,
 
     /// A soft deadline for arriving at the job: an RFC3339 date-time with its UTC offset. A due
     /// date with no time of day is sent as the end of that day in the job's timezone.

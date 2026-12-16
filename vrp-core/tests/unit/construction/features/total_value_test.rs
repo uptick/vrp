@@ -1,6 +1,8 @@
 use super::*;
 use crate::helpers::construction::heuristics::TestInsertionContextBuilder;
-use crate::helpers::models::problem::{TestSingleBuilder, get_job_id};
+use crate::helpers::models::problem::{
+    FleetBuilder, TestSingleBuilder, get_job_id, get_vehicle_id, test_driver, test_vehicle_with_id,
+};
 use crate::helpers::models::solution::*;
 use crate::models::problem::Single;
 
@@ -36,6 +38,36 @@ fn can_estimate_job_value_impl(value: Float, expected: Float) {
     ));
 
     assert_eq!(result, expected);
+}
+
+parameterized_test! {can_estimate_job_value_by_actor, (vehicle_id, expected), {
+    let feature = create_maximize_total_actor_job_value_feature(
+        "value",
+        Arc::new(|actor, _| if get_vehicle_id(&actor.vehicle) == "v1" { 12. } else { 10. }),
+    )
+    .unwrap();
+    let fleet = FleetBuilder::default()
+        .add_driver(test_driver())
+        .add_vehicles(vec![test_vehicle_with_id("v1"), test_vehicle_with_id("v2")])
+        .build();
+    let route_ctx =
+        RouteContextBuilder::default().with_route(RouteBuilder::default().with_vehicle(&fleet, vehicle_id).build()).build();
+    let solution_ctx = TestInsertionContextBuilder::default().build().solution;
+
+    let result = feature.objective.as_ref().unwrap().estimate(&MoveContext::route(
+        &solution_ctx,
+        &route_ctx,
+        &TestSingleBuilder::default().id("job").build_as_job_ref(),
+    ));
+
+    assert_eq!(result, expected);
+    // so it has no say in whether jobs can be merged
+    assert!(feature.constraint.is_none());
+}}
+
+can_estimate_job_value_by_actor! {
+    case_01: ("v1", -12.),
+    case_02: ("v2", -10.),
 }
 
 #[test]

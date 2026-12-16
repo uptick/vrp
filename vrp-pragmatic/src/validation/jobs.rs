@@ -5,6 +5,7 @@ mod jobs_test;
 use super::*;
 use crate::parse_time_safe;
 use crate::utils::combine_error_results;
+use std::collections::HashSet;
 use vrp_core::models::common::MultiDimLoad;
 
 /// Checks that plan has no jobs with duplicate ids.
@@ -199,6 +200,43 @@ fn check_e1108_invalid_due_date(ctx: &ValidationContext) -> Result<(), FormatErr
     }
 }
 
+/// Checks that job value multipliers can be applied: a silently ignored one looks like a preference
+/// which is not followed.
+fn check_e1109_invalid_value_multipliers(ctx: &ValidationContext) -> Result<(), FormatError> {
+    let vehicle_ids = ctx.vehicles().flat_map(|vehicle| vehicle.vehicle_ids.iter()).collect::<HashSet<_>>();
+
+    let ids = ctx
+        .jobs()
+        .filter(|job| {
+            job.value_multipliers.as_ref().is_some_and(|multipliers| {
+                let listed = multipliers.iter().flat_map(|entry| entry.vehicle_ids.iter()).collect::<Vec<_>>();
+
+                job.value.is_none()
+                    || multipliers.iter().any(|entry| {
+                        entry.vehicle_ids.is_empty() || !entry.multiplier.is_finite() || entry.multiplier < 0.
+                    })
+                    || listed.iter().any(|vehicle_id| !vehicle_ids.contains(vehicle_id))
+                    || get_duplicates(listed.iter().copied()).is_some()
+            })
+        })
+        .map(|job| job.id.clone())
+        .collect::<Vec<_>>();
+
+    if ids.is_empty() {
+        Ok(())
+    } else {
+        Err(FormatError::new(
+            "E1109".to_string(),
+            "job has invalid value multipliers".to_string(),
+            format!(
+                "give the job a 'value', and list each vehicle id from the fleet at most once with a multiplier \
+                 which is zero or more, in jobs with ids: '{}'",
+                ids.join(", ")
+            ),
+        ))
+    }
+}
+
 /// Validates jobs from the plan.
 pub fn validate_jobs(ctx: &ValidationContext) -> Result<(), MultiFormatError> {
     combine_error_results(&[
@@ -211,6 +249,7 @@ pub fn validate_jobs(ctx: &ValidationContext) -> Result<(), MultiFormatError> {
         check_e1106_negative_duration(ctx),
         check_e1107_negative_demand(ctx),
         check_e1108_invalid_due_date(ctx),
+        check_e1109_invalid_value_multipliers(ctx),
     ])
     .map_err(From::from)
 }

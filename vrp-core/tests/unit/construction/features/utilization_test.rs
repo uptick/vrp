@@ -1,7 +1,10 @@
 use super::*;
 use crate::construction::clustering::vicinity::ClusterInfo;
 use crate::helpers::construction::heuristics::TestInsertionContextBuilder;
-use crate::helpers::models::problem::{DEFAULT_ACTIVITY_TIME_WINDOW, TestSingleBuilder, TestTransportCost};
+use crate::helpers::models::problem::{
+    DEFAULT_ACTIVITY_TIME_WINDOW, FleetBuilder, TestSingleBuilder, TestTransportCost, get_vehicle_id, test_driver,
+    test_vehicle_with_id,
+};
 use crate::helpers::models::solution::*;
 use crate::models::solution::Commute;
 
@@ -39,7 +42,7 @@ fn create_objective_with_parking(
             "max_net_value",
             travel_penalty,
             transport,
-            Arc::new(|job| job.dimens().get_job_id().and_then(|id| id.parse::<Float>().ok()).unwrap_or(0.)),
+            Arc::new(|_, job| job.dimens().get_job_id().and_then(|id| id.parse::<Float>().ok()).unwrap_or(0.)),
             cluster_parking,
         ),
     };
@@ -141,6 +144,38 @@ fn can_estimate_net_value_once_per_job() {
     // so a job with several activities is not credited for each of them
     assert_eq!(objective.estimate(&MoveContext::route(&solution_ctx, &route_ctx, &job)), -80.);
     assert_eq!(objective.estimate(&MoveContext::activity(&solution_ctx, &route_ctx, &activity_ctx)), 0.);
+}
+
+parameterized_test! {can_value_job_by_actor, (vehicle_id, expected), {
+    let objective = create_maximize_net_value_feature(
+        "max_net_value",
+        0.,
+        TestTransportCost::new_shared(),
+        Arc::new(|actor, _| if get_vehicle_id(&actor.vehicle) == "v1" { 12. } else { 10. }),
+        0.,
+    )
+    .unwrap()
+    .objective
+    .unwrap();
+    let fleet = FleetBuilder::default()
+        .add_driver(test_driver())
+        .add_vehicles(vec![test_vehicle_with_id("v1"), test_vehicle_with_id("v2")])
+        .build();
+    let activity = job_activity(10, 0., 0.);
+    let job = Job::Single(activity.job.clone().unwrap());
+    let route = RouteBuilder::default().with_vehicle(&fleet, vehicle_id).add_activity(activity).build();
+    let insertion_ctx = TestInsertionContextBuilder::default()
+        .with_routes(vec![RouteContextBuilder::default().with_route(route).build()])
+        .build();
+    let route_ctx = &insertion_ctx.solution.routes[0];
+
+    assert_eq!(objective.fitness(&insertion_ctx), expected);
+    assert_eq!(objective.estimate(&MoveContext::route(&insertion_ctx.solution, route_ctx, &job)), expected);
+}}
+
+can_value_job_by_actor! {
+    case_01: ("v1", -12.),
+    case_02: ("v2", -10.),
 }
 
 #[test]

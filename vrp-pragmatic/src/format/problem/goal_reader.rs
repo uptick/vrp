@@ -131,31 +131,19 @@ fn get_objective_feature_layer(
             .build_minimize_duration(),
         Objective::MinimizeTours => create_minimize_tours_feature("min_tours"),
         Objective::MaximizeTours => create_maximize_tours_feature("max_tours"),
-        Objective::MaximizeValue { breaks } => create_maximize_total_job_value_feature(
+        Objective::MaximizeValue { breaks } => create_maximize_total_actor_job_value_feature(
             "max_value",
-            JobReadValueFn::Left(Arc::new({
+            Arc::new({
                 let break_value = *breaks;
-                move |job| {
-                    job.dimens().get_job_value().copied().unwrap_or_else(|| {
-                        job.dimens()
-                            .get_job_type()
-                            .zip(break_value)
-                            .filter(|(job_type, _)| *job_type == "break")
-                            .map(|(_, break_value)| break_value)
-                            .unwrap_or(0.)
-                    })
-                }
-            })),
-            Arc::new(|job, value| match job {
-                CoreJob::Single(single) => {
-                    let mut dimens = single.dimens.clone();
-                    dimens.set_job_value(value);
+                move |actor, job| {
+                    let is_break = || job.dimens().get_job_type().is_some_and(|job_type| job_type == "break");
 
-                    CoreJob::Single(Arc::new(Single { places: single.places.clone(), dimens }))
+                    match break_value {
+                        Some(break_value) if is_break() => break_value,
+                        _ => get_job_value(actor, job),
+                    }
                 }
-                _ => job.clone(),
             }),
-            ViolationCode::unknown(),
         ),
         Objective::MinimizeUnassigned { breaks } => MinimizeUnassignedBuilder::new("min_unassigned")
             .set_job_estimator({
@@ -237,7 +225,7 @@ fn get_objective_feature_layer(
             "max_net_value",
             *travel_penalty,
             blocks.transport.clone(),
-            Arc::new(get_job_value_with_clusters),
+            Arc::new(get_job_value),
             cluster_parking,
         ),
         Objective::HierarchicalAreas { levels } => get_hierarchical_areas_feature(blocks, *levels),
@@ -262,16 +250,25 @@ fn get_objective_feature_layer(
     Ok(FeatureLayer::Single(feature))
 }
 
-/// Returns a job's value, or for a cluster of jobs the sum of their values. A cluster keeps only
-/// its first job's dimensions, and only `maximize-value` sums the values into them when jobs are
-/// merged, so a cluster's own value is only right when that objective is used too.
-fn get_job_value_with_clusters(job: &CoreJob) -> Float {
-    let value = |job: &CoreJob| job.dimens().get_job_value().copied().unwrap_or(0.);
+/// Returns what a job is worth when the actor serves it: its value times the multiplier it has for
+/// the actor's vehicle, if any. A cluster keeps only its first job's dimensions, so it is worth the
+/// sum over the jobs in it.
+fn get_job_value(actor: &Actor, job: &CoreJob) -> Float {
+    let value =
+        |job: &CoreJob| job.dimens().get_job_value().map_or(0., |value| value * get_job_value_multiplier(actor, job));
 
     match job.dimens().get_cluster_info() {
         Some(clustered) => clustered.iter().map(|info| value(&info.job)).sum(),
         None => value(job),
     }
+}
+
+fn get_job_value_multiplier(actor: &Actor, job: &CoreJob) -> Float {
+    job.dimens()
+        .get_job_value_multipliers()
+        .zip(actor.vehicle.dimens.get_vehicle_id())
+        .and_then(|(multipliers, vehicle_id)| multipliers.iter().find(|(id, _)| id == vehicle_id))
+        .map_or(1., |(_, multiplier)| *multiplier)
 }
 
 fn get_hierarchical_areas_feature(blocks: &ProblemBlocks, levels: usize) -> GenericResult<Feature> {
