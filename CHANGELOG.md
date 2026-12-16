@@ -75,6 +75,9 @@ are already published. So, I stick to it for now.
 * `maximize-value` within a `multi-objective` was not seen by validation, so jobs with a value failed with `E1607`
   missing value objective, and `E1603` did not catch it being redundant
 * `E1604` did not catch a redundant `tour-order` within a `multi-objective`
+* `E1608` and `E1609` rejected a goal with `maximize-utilization`, `maximize-net-value` or a capped
+  `minimize-depot-travel-time` ranked above `prefer-early-tours` or the due-date objectives: they reward assignment
+  too, so they are accepted like `minimize-unassigned` and `maximize-value`
 * vicinity clustering used `threshold.distance` as the walking duration limit and `threshold.duration` as the walking
   distance limit
 
